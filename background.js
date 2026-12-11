@@ -49,7 +49,35 @@ chrome.runtime.onInstalled.addListener(() => {
 	}), e.onDisconnect.addListener(() => {
 		typeof t.tabId == "number" && r.get(t.tabId) === e && r.delete(t.tabId);
 	});
-}), chrome.runtime.onMessage.addListener((e, n, a) => {
+});
+var o = null;
+function s() {
+	return o ||= (async () => {
+		let e = chrome.runtime.getURL("offscreen.html");
+		(await chrome.runtime.getContexts({
+			contextTypes: [chrome.runtime.ContextType.OFFSCREEN_DOCUMENT],
+			documentUrls: [e]
+		})).length > 0 || await chrome.offscreen.createDocument({
+			url: "offscreen.html",
+			reasons: [chrome.offscreen.Reason.CLIPBOARD],
+			justification: "Copy request text from the DevTools panel"
+		});
+	})().catch((e) => {
+		throw o = null, e;
+	}), o;
+}
+function c(e) {
+	return s().then(() => new Promise((n) => {
+		chrome.runtime.sendMessage({
+			source: t,
+			type: "OFFSCREEN_COPY",
+			text: e
+		}, (e) => {
+			chrome.runtime.lastError, n(!!e?.ok);
+		});
+	})).catch(() => !1);
+}
+chrome.runtime.onMessage.addListener((e, n, a) => {
 	if (!(!e || e.source !== "NET_MANAGER")) {
 		if (e.type === "GET_SETTINGS") return i().then(a), !0;
 		if (e.type === "CAPTURED_REQUEST") {
@@ -71,6 +99,7 @@ chrome.runtime.onInstalled.addListener(() => {
 			return;
 		}
 		if (e.type === "CONTENT_READY") return i().then(a), !0;
+		if (e.type === "COPY_TEXT") return c(String(e.text ?? "")).then((e) => a({ ok: e })), !0;
 		if (e.type === "FETCH_RELEASES_PAGE") return fetch("https://github.com/izhuyan/SuperNetDev/releases", { headers: { Accept: "text/html" } }).then((e) => e.ok ? e.text() : null).then((e) => a({ html: e })).catch(() => a({ html: null })), !0;
 	}
 });
